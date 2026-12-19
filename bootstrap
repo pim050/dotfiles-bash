@@ -6,7 +6,8 @@
 #   git clone https://github.com/pim050/dotfiles-bash.git ~/dotfiles-bash
 #   ~/dotfiles-bash/bootstrap
 #
-# No secrets belong in this repo. The kubeconfig is copied with scp at the end.
+# No secrets belong in this repo. The kubeconfig is copied with scp at the end,
+# and the age key comes from Proton Pass.
 
 set -euo pipefail
 
@@ -39,6 +40,8 @@ install_brew_tools() {
         /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
     fi
     eval "$("$BREW" shellenv bash)"
+    # Homebrew blocks packages from other taps until trusted. Only this one, not the tap.
+    brew trust --formula fluxcd/tap/flux
     brew bundle --no-upgrade --file="$DIR/Brewfile"
 }
 
@@ -119,6 +122,31 @@ link_dotfiles() {
     "$DIR/setup"
 }
 
+install_obsidian() {
+    step "Obsidian"
+    if dpkg-query -W -f='${Status}' obsidian 2>/dev/null | grep -q 'ok installed'; then
+        echo "Already installed"
+        return 0
+    fi
+    if [ "$(dpkg --print-architecture)" != amd64 ]; then
+        echo "Skipped: the official .deb is only made for amd64."
+        return 0
+    fi
+    ask "Install Obsidian?" || { echo "Skipped."; return 0; }
+
+    # There is no apt repository: Obsidian updates itself from inside the app
+    local release url digest tmp
+    release="$(gh api repos/obsidianmd/obsidian-releases/releases/latest \
+        --jq '.assets[] | select(.name | endswith("_amd64.deb")) | "\(.browser_download_url) \(.digest)"')"
+    read -r url digest <<< "$release"
+    tmp="$(mktemp -d)"
+    chmod 755 "$tmp"    # lets apt's own user read the package
+    curl -fsSL -o "$tmp/obsidian.deb" "$url"
+    echo "${digest#sha256:}  $tmp/obsidian.deb" | sha256sum -c -
+    sudo apt-get install -y "$tmp/obsidian.deb"
+    rm -rf "$tmp"
+}
+
 copy_kubeconfig() {
     step "Kubernetes config"
     local conf="$HOME/.kube/config" ip
@@ -162,6 +190,19 @@ MSG
     fi
 }
 
+check_age_key() {
+    local key="$HOME/.config/sops/age/keys.txt"
+    step "Age key for encrypted secrets"
+    if [ -s "$key" ]; then
+        chmod 600 "$key"
+        echo "Already in place"
+    else
+        mkdir -p -m 700 "$(dirname "$key")"
+        echo "Missing. Only needed to edit existing secrets in lab-cluster."
+        echo "Copy it from Proton Pass into $key, then run: chmod 600 $key"
+    fi
+}
+
 [ "$(id -u)" -ne 0 ] || { echo "Run this as your normal user, not root." >&2; exit 1; }
 command -v apt-get >/dev/null || { echo "This script needs a Debian-based system." >&2; exit 1; }
 
@@ -170,6 +211,8 @@ install_brew_tools
 install_font
 setup_github
 link_dotfiles
+install_obsidian
 copy_kubeconfig
+check_age_key
 
 step "Done. Open a new terminal, or run: exec bash"
