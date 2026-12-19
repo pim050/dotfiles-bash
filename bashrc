@@ -119,19 +119,23 @@ if ! shopt -oq posix; then
 fi
 
 # Homebrew first: the tools below are found through its PATH
-if [[ "$OSTYPE" == darwin* ]]; then
+if [ -x /opt/homebrew/bin/brew ]; then
     eval "$(/opt/homebrew/bin/brew shellenv)"
-else
+elif [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
     eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv bash)"
 fi
 
-eval "$(starship init bash)"
+if command -v starship >/dev/null; then
+    eval "$(starship init bash)"
+fi
 
 # kubectl
 alias k='kubectl'
 alias kgp='kubectl get pods'
-source <(kubectl completion bash)
-complete -o default -F __start_kubectl k
+if command -v kubectl >/dev/null; then
+    source <(kubectl completion bash)
+    complete -o default -F __start_kubectl k
+fi
 
 # other groups for aliases
 
