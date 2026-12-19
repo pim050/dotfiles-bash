@@ -117,6 +117,14 @@ if ! shopt -oq posix; then
     . /opt/homebrew/etc/profile.d/bash_completion.sh
   fi
 fi
+
+# Homebrew first: the tools below are found through its PATH
+if [[ "$OSTYPE" == darwin* ]]; then
+    eval "$(/opt/homebrew/bin/brew shellenv)"
+else
+    eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv bash)"
+fi
+
 eval "$(starship init bash)"
 
 # kubectl
@@ -127,9 +135,4 @@ complete -o default -F __start_kubectl k
 
 # other groups for aliases
 
-if [[ "$OSTYPE" == darwin* ]]; then
-    eval "$(/opt/homebrew/bin/brew shellenv)"
-else
-    eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv bash)"
-fi
 export KUBECONFIG=~/.kube/config
